@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<!--
+  index.html - Estructura de LabControl.
+
+  Orden de lectura:
+    1. Cabecera con marca, cambio de tema y botón de alta.
+    2. Panel de control (resumen e inventario).
+    3. Reloj en vivo con la próxima toma de cada medicamento.
+    4. Panel de correo.
+    5. Lista de medicamentos con búsqueda y filtros.
+    6. Agenda de reclamos.
+    7. Diálogos: formulario de medicamento (con calendario y horarios) y ajuste de cantidad.
+    8. Toast de mensajes y carga del script.
+
+  Todo el contenido dinámico se genera desde script.js.
+-->
+<html lang="es" data-theme="day">
+<head>
+  <!-- Codificación y adaptación móvil. -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Panel para organizar medicamentos, horarios, cantidades y reclamaciones.">
+  <title>LabControl · Organizador de medicamentos</title>
+
+  <!-- Hoja de estilos local: sin fuentes ni iconos externos. -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- ============================================================
+       1. CABECERA
+       ============================================================ -->
+  <header class="topbar">
+    <!-- Marca: SVG inline para no depender de imágenes externas. -->
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 3h6"></path>
+          <path d="M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3"></path>
+          <path d="M7.6 15h8.8"></path>
+          <circle cx="10" cy="18" r=".7" fill="currentColor"></circle>
+          <circle cx="14" cy="17" r=".6" fill="currentColor"></circle>
+        </svg>
+      </span>
+      <div>
+        <h1>LabControl</h1>
+        <p>Organizador de medicamentos y horarios</p>
+      </div>
+    </div>
+
+    <!-- Acciones principales: tema y alta de medicamento. -->
+    <div class="top-actions">
+      <button type="button" id="themeToggle" class="btn btn-ghost" aria-label="Cambiar entre modo día y noche" aria-pressed="false">
+        <span id="themeIcon" aria-hidden="true">🌙</span>
+        <span id="themeLabel">Modo noche</span>
+      </button>
+      <!-- Abre #medDialog en modo crear. -->
+      <button type="button" id="addMedBtn" class="btn btn-primary">＋ Nuevo medicamento</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================================================
+         2. PANEL DE CONTROL
+         JavaScript rellena #stats, #globalStockText y #alertBanner.
+         ============================================================ -->
+    <section class="panel panel-dashboard" aria-labelledby="dashboardTitle">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Panel de control</p>
+          <h2 id="dashboardTitle">Resumen general</h2>
+        </div>
+        <span class="badge badge-soft" id="todayLabel"></span>
+      </div>
+
+      <!-- Cuatro tarjetas generadas por UI.renderSummary(). -->
+      <div class="stats" id="stats"></div>
+
+      <!-- Inventario global: la barra se actualiza con la variable CSS --pct. -->
+      <div class="stock-summary">
+        <div class="stock-summary-head">
+          <span>Seguimiento global del inventario</span>
+          <strong id="globalStockText">0 / 0</strong>
+        </div>
+        <div class="progress progress-global" role="progressbar" aria-label="Inventario global restante" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="globalProgressBar">
+          <span id="globalProgressFill"></span>
+        </div>
+        <p class="hint" id="globalStockHint">Agrega medicamentos para comenzar el seguimiento.</p>
+      </div>
+
+      <!-- Aviso visible cuando un medicamento consume el umbral configurado. -->
+      <div class="alert-banner" id="alertBanner" hidden aria-live="polite"></div>
+    </section>
+
+    <!-- ============================================================
+         3. RELOJ EN VIVO
+         Muestra la hora actual y cuánto falta para la próxima toma.
+         Se actualiza cada segundo sin repintar toda la página.
+         ============================================================ -->
+    <section class="panel panel-clock" aria-labelledby="clockTitle">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Horarios en vivo</p>
+          <h2 id="clockTitle">Reloj de tomas</h2>
+        </div>
+        <!-- Reloj digital; aria-live para anunciar cambios de minuto. -->
+        <strong class="clock-time" id="clockTime" aria-live="off">--:--:--</strong>
+      </div>
+      <p class="panel-copy" id="clockDate">Cargando fecha…</p>
+      <div class="clock-list" id="clockList"></div>
+    </section>
+
+    <!-- ============================================================
+         4. PANEL DE CORREO
+         #mailLink es un mailto: preparado por Mailer con el destinatario
+         editable guardado en localStorage (#emailToInput).
+         ============================================================ -->
+    <section class="panel panel-email" aria-labelledby="emailTitle">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Notificaciones</p>
+          <h2 id="emailTitle">Aviso por correo</h2>
+        </div>
+        <span class="badge badge-danger" id="emailToBadge">duvangmez2512@gmail.com</span>
+      </div>
+
+      <p class="panel-copy">
+        Se prepara un correo con las alertas de cantidad (80&nbsp;% consumido o más), los reclamos próximos
+        y las próximas tomas. Puedes cambiar el destinatario abajo; sin servicios externos el correo se abre
+        en tu aplicación habitual con ese destinatario ya cargado.
+      </p>
+
+      <!-- Acciones: abrir cliente de correo o copiar el texto. -->
+      <div class="email-actions">
+        <a id="mailLink" class="btn btn-danger" href="mailto:duvangmez2512@gmail.com">✉️ Abrir correo preparado</a>
+        <button type="button" id="copyMailBtn" class="btn btn-ghost">Copiar texto</button>
+      </div>
+
+      <!-- Ajustes persistentes del sistema de avisos. -->
+      <div class="settings-grid">
+        <!-- Destinatario: se valida y se guarda al confirmar con Enter o al salir del campo. -->
+        <label class="field">
+          <span>Correo destinatario</span>
+          <input type="email" id="emailToInput" maxlength="120" value="duvangmez2512@gmail.com" autocomplete="email">
+          <small>Se guarda automáticamente al confirmar.</small>
+        </label>
+
+        <label class="field">
+          <span>Umbral de alerta (% consumido)</span>
+          <input type="number" id="thresholdInput" min="1" max="100" step="1" value="80">
+        </label>
+
+        <label class="check-row">
+          <input type="checkbox" id="autoEmail">
+          <span>Abrir el correo automáticamente cuando aparezca una alerta nueva (una vez por día).</span>
+        </label>
+      </div>
+
+      <!-- Detalle plegable con el texto exacto que se enviará. -->
+      <details class="mail-preview">
+        <summary>Ver contenido del correo</summary>
+        <pre id="mailPreview">Sin avisos pendientes.</pre>
+      </details>
+    </section>
+
+    <!-- ============================================================
+         5. LISTA DE MEDICAMENTOS
+         Orden real: del más importante (1) al menos importante.
+         ============================================================ -->
+    <section class="panel panel-list" aria-labelledby="listTitle">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Orden: del más importante al menos importante</p>
+          <h2 id="listTitle">Mis medicamentos</h2>
+        </div>
+        <span class="badge badge-soft" id="medCount">0 medicamentos</span>
+      </div>
+
+      <!-- Búsqueda, filtros y datos de ejemplo. -->
+      <div class="toolbar">
+        <label class="search-field">
+          <span class="sr-only">Buscar medicamento</span>
+          <input type="search" id="searchInput" placeholder="Buscar por nombre, vía o indicación…">
+        </label>
+        <label class="field field-compact">
+          <span class="sr-only">Filtrar medicamentos</span>
+          <select id="filterSelect">
+            <option value="all">Todos</option>
+            <option value="fasting">En ayunas</option>
+            <option value="alert">Con alerta de stock</option>
+            <option value="claim">Reclamo próximo (7 días)</option>
+          </select>
+        </label>
+        <button type="button" id="seedBtn" class="btn btn-ghost">Cargar ejemplo</button>
+      </div>
+
+      <!-- Tarjetas generadas por UI.renderMeds(). -->
+      <div id="medList" class="med-list"></div>
+    </section>
+
+    <!-- ============================================================
+         6. AGENDA DE RECLAMOS
+         Calculada por Metrics.nextClaim() y pintada por UI.renderClaims().
+         ============================================================ -->
+    <section class="panel panel-claims" aria-labelledby="claimTitle">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">Agenda</p>
+          <h2 id="claimTitle">Fechas para reclamar</h2>
+        </div>
+      </div>
+      <div id="claimList" class="claim-list"></div>
+    </section>
+  </main>
+
+  <!-- Pie: recordatorio de privacidad de los datos. -->
+  <footer>
+    <p>Datos guardados solo en este navegador (localStorage). Usa el orden con las flechas para priorizar tus medicamentos.</p>
+  </footer>
+
+  <!-- ============================================================
+       7A. DIÁLOGO DE MEDICAMENTO (crear / editar)
+       El campo oculto #medId distingue ambos modos.
+       ============================================================ -->
+  <dialog id="medDialog" aria-labelledby="dialogTitle">
+    <form id="medForm" novalidate>
+      <div class="dialog-head">
+        <h2 id="dialogTitle">Nuevo medicamento</h2>
+        <button type="button" class="icon-btn" data-close-dialog="medDialog" aria-label="Cerrar">✕</button>
+      </div>
+
+      <!-- Vacío = crear; con valor = editar. -->
+      <input type="hidden" id="medId" name="id">
+
+      <!-- Mensaje de error visible si falla la validación o el guardado. -->
+      <p class="form-error" id="formError" hidden role="alert"></p>
+
+      <div class="form-grid">
+        <!-- Identificación y existencias. -->
+        <label class="field field-wide">
+          <span>Nombre y dosis *</span>
+          <input type="text" id="fNombre" name="nombre" required maxlength="80" placeholder="Ej. Losartán 50 mg">
+        </label>
+
+        <label class="field">
+          <span>Cantidad inicial / del lote *</span>
+          <input type="number" id="fInitial" name="initial" required min="0" step="1" value="30">
+        </label>
+
+        <label class="field">
+          <span>Cantidad restante *</span>
+          <input type="number" id="fRemaining" name="remaining" required min="0" step="1" value="30">
+        </label>
+
+        <label class="field">
+          <span>Unidad</span>
+          <select id="fUnit" name="unit">
+            <option value="comprimidos">Comprimidos</option>
+            <option value="cápsulas">Cápsulas</option>
+            <option value="ml">Mililitros (ml)</option>
+            <option value="gotas">Gotas</option>
+            <option value="sobres">Sobres</option>
+            <option value="dosis">Dosis</option>
+            <option value="aplicaciones">Aplicaciones</option>
+            <option value="otro">Otro</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Cantidad por toma</span>
+          <input type="number" id="fDose" name="dose" min="0.1" step="0.1" value="1">
+        </label>
+
+        <!-- Selector de horas: se elige una hora y se agrega a la lista.
+             #fHorarios es oculto pero viaja en FormData como "horarios". -->
+        <div class="field field-wide">
+          <span id="horariosLabel">Horarios de toma</span>
+          <div class="time-row">
+            <input type="time" id="fTime" aria-labelledby="horariosLabel">
+            <button type="button" id="addTimeBtn" class="btn btn-ghost">＋ Agregar hora</button>
+          </div>
+          <div class="time-chips" id="timeChips"></div>
+          <small id="timeHint">Elige una hora y pulsa Agregar. Puedes registrar varias.</small>
+          <input type="hidden" id="fHorarios" name="horarios">
+        </div>
+
+        <label class="check-row field-wide">
+          <input type="checkbox" id="fAyunas" name="ayunas">
+          <span>Se toma en ayunas</span>
+        </label>
+
+        <label class="field">
+          <span>Vía de administración</span>
+          <select id="fVia" name="via">
+            <option value="Oral">Oral</option>
+            <option value="Sublingual">Sublingual</option>
+            <option value="Intramuscular">Intramuscular</option>
+            <option value="Subcutánea">Subcutánea</option>
+            <option value="Intravenosa">Intravenosa</option>
+            <option value="Tópica">Tópica</option>
+            <option value="Oftálmica">Oftálmica</option>
+            <option value="Ótica">Ótica</option>
+            <option value="Nasal">Nasal</option>
+            <option value="Inhalada">Inhalada</option>
+            <option value="Rectal">Rectal</option>
+            <option value="Otra">Otra</option>
+          </select>
+        </label>
+
+        <!-- Fecha de reclamo: campo nativo + calendario visual. -->
+        <div class="field">
+          <span id="claimDateLabel">Fecha inicial de reclamo</span>
+          <div class="date-row">
+            <input type="date" id="fClaimDate" name="claimDate" aria-labelledby="claimDateLabel">
+            <button type="button" id="calendarToggle" class="btn btn-ghost" aria-expanded="false" aria-controls="calendarWidget">📅 Calendario</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Repetir cada (días)</span>
+          <input type="number" id="fClaimEvery" name="claimEvery" min="1" step="1" value="30">
+        </label>
+
+        <!-- Calendario mensual generado por el módulo Calendar. -->
+        <div class="calendar field-wide" id="calendarWidget" hidden>
+          <div class="calendar-head">
+            <button type="button" id="calPrev" class="icon-btn" aria-label="Mes anterior">‹</button>
+            <strong id="calMonthLabel">—</strong>
+            <button type="button" id="calNext" class="icon-btn" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span>
+          </div>
+          <div class="calendar-grid" id="calendarGrid" role="grid" aria-label="Seleccionar fecha de reclamo"></div>
+          <div class="calendar-actions">
+            <button type="button" id="calToday" class="btn btn-ghost">Ir a hoy</button>
+            <button type="button" id="calClose" class="btn btn-ghost">Cerrar calendario</button>
+          </div>
+        </div>
+
+        <!-- Instrucciones de preparación y uso. -->
+        <label class="field field-wide">
+          <span>Disolución o preparación</span>
+          <textarea id="fDisolucion" name="disolucion" rows="2" maxlength="240" placeholder="Ej. Disolver 1 sobre en 200 ml de agua tibia."></textarea>
+        </label>
+
+        <label class="field field-wide">
+          <span>Indicaciones adicionales</span>
+          <textarea id="fIndicaciones" name="indicaciones" rows="2" maxlength="240" placeholder="Ej. Tomar con alimentos, no partir la tableta…"></textarea>
+        </label>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog="medDialog">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar medicamento</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============================================================
+       7B. DIÁLOGO DE CANTIDAD
+       Registra una toma o repone unidades del lote.
+       ============================================================ -->
+  <dialog id="stockDialog" aria-labelledby="stockTitle">
+    <div class="dialog-head">
+      <h2 id="stockTitle">Ajustar cantidad</h2>
+      <button type="button" class="icon-btn" data-close-dialog="stockDialog" aria-label="Cerrar">✕</button>
+    </div>
+    <p class="panel-copy" id="stockDescription"></p>
+    <label class="field">
+      <span>Cantidad a mover</span>
+      <input type="number" id="stockAmount" min="0.1" step="0.1" value="1">
+    </label>
+    <div class="dialog-actions dialog-actions-split">
+      <button type="button" class="btn btn-danger" id="doseBtn">Registrar toma (−)</button>
+      <button type="button" class="btn btn-primary" id="restockBtn">Reponer (+)</button>
+    </div>
+  </dialog>
+
+  <!-- Mensajes temporales de confirmación o error. -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Script local al final del body: el DOM ya existe cuando se ejecuta. -->
+  <script src="script.js"></script>
+</body>
+</html>
